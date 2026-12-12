@@ -28,7 +28,7 @@ import readline from "node:readline";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-import { createAgyGuard, GUARD_DIR_ENV, guardWorkspaceNote } from "./agy-guard.mjs";
+import { createAgyGuard, GUARD_DIR_ENV, guardWorkspaceNote, isGuardFailure } from "./agy-guard.mjs";
 import { readJsonFile } from "./fs.mjs";
 import { binaryAvailable, runCommand, terminateProcessTree } from "./process.mjs";
 
@@ -771,7 +771,8 @@ export async function runAgyTurn(cwd, options = {}) {
     // The hook's own log also covers steps whose stream events carry no denial reason.
     const logged = guard?.readDenials();
     if (logged) {
-      result.blockedToolCalls = logged;
+      // A crashed hook logs nothing, so keep the failures that only the stream reports.
+      result.blockedToolCalls = [...logged, ...result.blockedToolCalls.filter((call) => isGuardFailure(call))];
     }
     return result;
   } finally {

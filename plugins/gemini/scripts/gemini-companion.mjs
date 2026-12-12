@@ -28,7 +28,7 @@ import {
   VERIFIED_AGY_VERSIONS,
   WRITE_TASK_CONSTRAINTS
 } from "./lib/agy.mjs";
-import { describeGuard } from "./lib/agy-guard.mjs";
+import { describeGuard, describeIncompleteRun } from "./lib/agy-guard.mjs";
 import { readStdinIfPiped } from "./lib/fs.mjs";
 import {
   collectReviewContext,
@@ -504,9 +504,11 @@ async function executeReviewRun(request) {
     status: result.status,
     failureMessage: result.error?.message ?? result.stderr
   });
+  const incomplete = result.status === 0 ? describeIncompleteRun(result.blockedToolCalls) : null;
   const payload = {
     review: reviewName,
     target,
+    incomplete,
     threadId: result.sessionId,
     sandboxed: result.sandboxed,
     context: {
@@ -533,11 +535,13 @@ async function executeReviewRun(request) {
   };
 
   return {
-    exitStatus: result.status,
+    // An incomplete review fails, so its job status and exit code cannot pass for a clean review.
+    exitStatus: incomplete ? 1 : result.status,
     threadId: result.sessionId,
     sandboxed: result.sandboxed,
     payload,
     rendered: renderReviewResult(parsed, {
+      incomplete,
       reviewLabel: reviewName,
       targetLabel: context.target.label,
       warnings: result.warnings,
@@ -545,8 +549,8 @@ async function executeReviewRun(request) {
       usage: result.usage,
       failureMessage: result.status === 0 ? null : result.error?.message ?? null
     }),
-    summary: parsed.parsed?.summary ?? result.error?.message ?? parsed.parseError ?? firstMeaningfulLine(result.finalMessage, `${reviewName} finished.`),
-    errorMessage: result.status === 0 ? null : result.error?.message ?? null,
+    summary: incomplete ?? parsed.parsed?.summary ?? result.error?.message ?? parsed.parseError ?? firstMeaningfulLine(result.finalMessage, `${reviewName} finished.`),
+    errorMessage: incomplete ?? (result.status === 0 ? null : result.error?.message ?? null),
     jobTitle: `Gemini ${reviewName}`,
     jobClass: "review",
     targetLabel: context.target.label
@@ -594,6 +598,8 @@ async function executeTaskRun(request) {
 
   const rawOutput = typeof result.finalMessage === "string" ? result.finalMessage : "";
   const failureMessage = result.status === 0 ? "" : result.error?.message ?? result.stderr ?? "";
+  // A task may already have changed files and its answer may still help, so it is flagged, not failed.
+  const incomplete = result.status === 0 ? describeIncompleteRun(result.blockedToolCalls) : null;
   const rendered = renderTaskResult(
     {
       rawOutput,
@@ -603,6 +609,7 @@ async function executeTaskRun(request) {
       title: taskMetadata.title,
       jobId: request.jobId ?? null,
       write,
+      incomplete,
       warnings: result.warnings,
       changedFiles: result.changedFiles,
       blockedToolCalls: result.blockedToolCalls,
@@ -611,6 +618,7 @@ async function executeTaskRun(request) {
   );
   const payload = {
     status: result.status,
+    incomplete,
     threadId: result.sessionId,
     sandboxed: result.sandboxed,
     model: result.model,

@@ -133,6 +133,12 @@ export function findGuardedGitCommand(commandLine) {
   return null;
 }
 
+const UNIDENTIFIED_CALL_REASON = "This read-only run could not identify the tool call, so it was blocked.";
+
+function unknownToolReason(toolName) {
+  return `${toolName} is not available in this read-only run.`;
+}
+
 function deny(reason) {
   return { decision: "deny", reason };
 }
@@ -154,7 +160,7 @@ function decideReadOnly(toolName, args, context) {
     if (EDIT_TOOLS.has(toolName) || COMMAND_TOOLS.has(toolName)) {
       return deny(`This is a read-only run: file edits and shell commands are disabled. ${readHint}`);
     }
-    return deny(`${toolName} is not available in this read-only run. ${readHint}`);
+    return deny(`${unknownToolReason(toolName)} ${readHint}`);
   }
   const outside = toolPaths(args, context.workspaceRoot).find(
     (target) => isInside(context.guardDir, target) || !(isInside(context.workspaceRoot, target) || insideArtifactDir(context, target))
@@ -217,7 +223,7 @@ function decideWrite(toolName, args, context) {
 export function decideToolCall({ mode, workspaceRoot, guardDir, artifactDir = null, toolCall }) {
   const toolName = String(toolCall?.name ?? "").trim();
   if (!toolName) {
-    return mode === "read-only" ? deny("This read-only run could not identify the tool call, so it was blocked.") : null;
+    return mode === "read-only" ? deny(UNIDENTIFIED_CALL_REASON) : null;
   }
   const args = toolCall?.args && typeof toolCall.args === "object" ? toolCall.args : {};
   const context = {
@@ -263,6 +269,35 @@ export function readDenials(guardDir) {
     }
   }
   return denials;
+}
+
+/**
+ * Explains why a run is incomplete, or returns null. Blocks the guard is meant to make, such as
+ * shell or web calls in a read-only run, are normal. A crashed guard, a payload it cannot read, or
+ * a tool name it does not know means the plugin itself failed, and Gemini may have answered
+ * without reading what it asked for.
+ */
+export function describeIncompleteRun(blockedToolCalls) {
+  const calls = Array.isArray(blockedToolCalls) ? blockedToolCalls : [];
+  const failures = calls.filter((call) => isGuardFailure(call)).length;
+  const unidentified = calls.filter((call) => call?.reason === UNIDENTIFIED_CALL_REASON).length;
+  const unknownTools = [
+    ...new Set(calls.filter((call) => isUnknownToolDenial(call)).map((call) => call.toolName))
+  ];
+  const problems = [
+    ...(failures > 0 ? [`the plugin's tool guard failed on ${failures} tool call${failures > 1 ? "s" : ""}`] : []),
+    ...(unidentified > 0 ? [`the guard could not identify ${unidentified} tool call${unidentified > 1 ? "s" : ""}`] : []),
+    ...(unknownTools.length > 0 ? [`the guard does not know these tools and blocked them: ${unknownTools.join(", ")}`] : [])
+  ];
+  return problems.length > 0 ? `Gemini could not use every tool it asked for: ${problems.join("; ")}.` : null;
+}
+
+export function isGuardFailure(call) {
+  return String(call?.reason ?? "").includes(GUARD_FAILURE_DECISION.reason);
+}
+
+function isUnknownToolDenial(call) {
+  return !SUBAGENT_TOOLS.has(call?.toolName) && String(call?.reason ?? "").startsWith(unknownToolReason(call?.toolName));
 }
 
 /** Removes a guard folder, refusing anything that does not look like one. */

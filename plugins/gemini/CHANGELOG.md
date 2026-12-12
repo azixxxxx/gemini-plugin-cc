@@ -4,6 +4,7 @@
 
 - The tool guard no longer blocks tool calls at random. It read stdin synchronously, which fails with `EAGAIN` when agy has not written the payload yet, and a failed guard denies the call. The session and stop hooks and task prompts on stdin had the same problem.
 - Read-only runs may use `read_file`, the name agy 1.5.30 used for reading files in these runs. The path check applies to it as it does to `view_file`.
+- A review no longer passes as clean when the plugin itself blocked Gemini by mistake: the tool guard crashed, could not identify a call, or did not know a tool name. The verdict reads `incomplete`, the command exits with 1, and the job is marked failed. Tasks keep their answer but start with a warning, and the stop-time review gate reports an incomplete review instead of accepting its `ALLOW`. Blocks the guard makes on purpose do not count.
 
 ## 1.1.1
 
