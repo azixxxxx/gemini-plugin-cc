@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The tool guard no longer blocks tool calls at random. It read stdin synchronously, which fails with `EAGAIN` when agy has not written the payload yet, and a failed guard denies the call. The session and stop hooks and task prompts on stdin had the same problem.
+- Read-only runs may use `read_file`, the name agy 1.5.30 used for reading files in these runs. The path check applies to it as it does to `view_file`.
+
 ## 1.1.1
 
 - SessionStart compares each export with the last export of that variable in `CLAUDE_ENV_FILE`, because that is the one Bash uses. Before, a value that changed and then changed back stayed at the middle value. The hook still only appends, so lines that other plugins' hooks wrote to the same file stay.

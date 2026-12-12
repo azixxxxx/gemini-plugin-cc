@@ -41,7 +41,7 @@ const DENIAL_LOG = "denials.jsonl";
 const LIVENESS_MARKER = "invoked";
 const STALE_GUARD_AGE_MS = 24 * 60 * 60 * 1000;
 
-const READ_ONLY_TOOLS = new Set(["view_file", "list_dir", "find_by_name", "grep_search", "finish", "wait", "wait_5_seconds", "list_permissions"]);
+const READ_ONLY_TOOLS = new Set(["view_file", "read_file", "list_dir", "find_by_name", "grep_search", "finish", "wait", "wait_5_seconds", "list_permissions"]);
 const NETWORK_TOOLS = new Set(["read_url_content", "search_web", "open_browser_url", "read_browser_page", "list_browser_pages", "call_mcp_tool", "read_resource", "list_resources"]);
 const EDIT_TOOLS = new Set(["write_to_file", "replace_file_content", "multi_replace_file_content", "sed_file", "notebook_edit"]);
 const COMMAND_TOOLS = new Set(["run_command", "send_command_input", "notebook_execution"]);
